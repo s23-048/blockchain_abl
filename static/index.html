@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Paxos Consensus Algorithm — Educational Blockchain Demo</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-title">
+      <h1>Paxos Consensus Algorithm</h1>
+      <p class="subtitle">
+        Interactive Permissioned Blockchain Demonstration &bull; BTA 5-Org Consortium Topology &bull; Majority Quorum: <strong>3 of 5</strong>
+      </p>
+    </div>
+    <div class="topbar-badges">
+      <span class="badge badge-neutral">Model: Crash Fault Tolerance (CFT)</span>
+      <span class="badge badge-info" id="header-height-badge">Next Block Height: #1</span>
+      <span class="badge badge-success" id="header-chain-badge">Chain Integrity: Valid</span>
+    </div>
+  </header>
+
+  <div class="notice-banner">
+    <strong>Academic Simulator Notice:</strong>
+    Uses a 5-organization permissioned membership derived from <code>kilroyblockchain/bta-blockchain</code> (which uses Hyperledger Fabric <code>etcdraft</code>, not Paxos) paired with an educational Basic Paxos engine and educational hash-linked ledger. Local metrics are not production benchmarks.
+  </div>
+
+  <main class="container">
+    <!-- Scenario Quick-Launch Bar -->
+    <section class="card scenarios-bar">
+      <div class="section-header">
+        <h2>Mandatory Demonstration Scenarios</h2>
+        <span class="muted" id="active-scenario-label">Select a scenario or run custom proposals below</span>
+      </div>
+      <div class="scenario-buttons">
+        <button class="btn btn-scenario" data-scenario="1">1. Normal Consensus (5/5)</button>
+        <button class="btn btn-scenario" data-scenario="2">2. Single Node Failure (4/5)</button>
+        <button class="btn btn-scenario" data-scenario="3">3. Two Node Failures (3/5)</button>
+        <button class="btn btn-scenario" data-scenario="4">4. Majority Unavailable (2/5)</button>
+        <button class="btn btn-scenario" data-scenario="5">5. Conflicting Proposals</button>
+        <button class="btn btn-scenario" data-scenario="6">6. Node Recovery</button>
+      </div>
+    </section>
+
+    <!-- Controls + Phase Stepper -->
+    <section class="grid-two">
+      <div class="card controls-card">
+        <div class="section-header">
+          <h2>Proposal Controls</h2>
+          <div class="proposal-pill">
+            Proposal #: <strong id="proposal-number-display">-</strong>
+          </div>
+        </div>
+        <div class="input-row">
+          <label for="tx-input">Proposed Transaction / Block Value</label>
+          <input
+            id="tx-input"
+            type="text"
+            value="TX: Register AI Model v1.0 Checksum"
+            placeholder="Enter transaction payload..."
+          />
+        </div>
+        <div class="button-row">
+          <button id="btn-start" class="btn btn-primary">Start Consensus</button>
+          <button id="btn-step" class="btn btn-blue">Next Step</button>
+          <button id="btn-auto" class="btn btn-green">Auto Run</button>
+          <button id="btn-reset" class="btn btn-danger-outline">Reset Simulation</button>
+        </div>
+        <div class="feedback-bar" id="feedback-bar">Ready to start consensus.</div>
+      </div>
+
+      <div class="card phase-card">
+        <div class="section-header">
+          <h2>Step-by-Step Paxos Phases</h2>
+          <span class="phase-pill" id="phase-status-pill">IDLE</span>
+        </div>
+        <div class="stepper" id="phase-stepper">
+          <div class="step" data-phase="PREPARE"><span>1</span> Prepare</div>
+          <div class="step" data-phase="PROMISE"><span>2</span> Promise</div>
+          <div class="step" data-phase="ACCEPT"><span>3</span> Accept</div>
+          <div class="step" data-phase="COMMITTED"><span>4</span> Learn</div>
+        </div>
+        <p class="phase-explanation" id="phase-explanation">
+          System idle. Submit a transaction or launch a scenario to start Basic Paxos for the next block height.
+        </p>
+      </div>
+    </section>
+
+    <!-- Interactive Network Visualization -->
+    <section class="card network-card">
+      <div class="section-header">
+        <h2>Distributed Network Visualization</h2>
+        <div class="legend">
+          <span class="legend-item"><i class="dot dot-green"></i> Active / Success</span>
+          <span class="legend-item"><i class="dot dot-blue"></i> Processing / Message</span>
+          <span class="legend-item"><i class="dot dot-red"></i> Offline / Faulted</span>
+        </div>
+      </div>
+
+      <div class="network-stage" id="network-stage">
+        <svg id="network-svg" class="network-svg" viewBox="0 0 1100 410" preserveAspectRatio="xMidYMid meet"></svg>
+
+        <!-- Proposer Column -->
+        <div class="node-column proposer-col">
+          <div class="node-card" id="card-proposer-1">
+            <div class="node-top">
+              <span class="node-id">proposer-1</span>
+              <span class="status-pill online" id="p1-status">PRIMARY</span>
+            </div>
+            <div class="node-title">Primary Proposer</div>
+            <div class="node-meta">
+              <div>Proposal #: <strong id="p1-prop">0</strong></div>
+              <div>Value: <strong id="p1-val">—</strong></div>
+              <div>Phase: <strong id="p1-phase">IDLE</strong></div>
+            </div>
+          </div>
+
+          <div class="node-card hidden" id="card-proposer-2">
+            <div class="node-top">
+              <span class="node-id">proposer-2</span>
+              <span class="status-pill warn">COMPETING</span>
+            </div>
+            <div class="node-title">Competing Proposer</div>
+            <div class="node-meta">
+              <div>Proposal #: <strong id="p2-prop">0</strong></div>
+              <div>Effective: <strong id="p2-val">—</strong></div>
+              <div>Phase: <strong id="p2-phase">IDLE</strong></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Acceptors Column -->
+        <div class="node-column acceptors-col" id="acceptors-grid">
+          <!-- Populated dynamically by app.js -->
+        </div>
+
+        <!-- Learner Column -->
+        <div class="node-column learner-col">
+          <div class="node-card" id="card-learner-1">
+            <div class="node-top">
+              <span class="node-id">learner-1</span>
+              <span class="status-pill online">ACTIVE</span>
+            </div>
+            <div class="node-title">Primary Learner</div>
+            <div class="node-meta">
+              <div>Phase: <strong id="l1-phase">IDLE</strong></div>
+              <div>Chosen Height: <strong id="l1-height">0</strong></div>
+              <div>Chosen Value: <strong id="l1-val">—</strong></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live Performance Metrics -->
+    <section class="card metrics-card">
+      <div class="section-header">
+        <h2>Real Execution Metrics</h2>
+        <span class="muted" id="metrics-disclaimer">Local educational simulation metrics only — not production benchmarks.</span>
+      </div>
+      <div class="metrics-grid">
+        <div class="metric-box">
+          <span class="metric-label">Total Acceptors</span>
+          <span class="metric-value" id="m-total">5</span>
+        </div>
+        <div class="metric-box">
+          <span class="metric-label">Active Acceptors</span>
+          <span class="metric-value" id="m-active">5</span>
+        </div>
+        <div class="metric-box">
+          <span class="metric-label">Required Quorum</span>
+          <span class="metric-value" id="m-quorum">3</span>
+        </div>
+        <div class="metric-box">
+          <span class="metric-label">Promises Received</span>
+          <span class="metric-value" id="m-promises">0</span>
+        </div>
+        <div class="metric-box">
+          <span class="metric-label">Acceptances Received</span>
+          <span class="metric-value" id="m-accepts">0</span>
+        </div>
+        <div class="metric-box">
+          <span class="metric-label">Consensus Latency</span>
+          <span class="metric-value" id="m-latency">0.0 ms</span>
+        </div>
+        <div class="metric-box">
+          <span class="metric-label">Messages Exchanged</span>
+          <span class="metric-value" id="m-messages">0</span>
+        </div>
+        <div class="metric-box">
+          <span class="metric-label">Committed Blocks</span>
+          <span class="metric-value" id="m-blocks">0</span>
+        </div>
+        <div class="metric-box metric-wide">
+          <span class="metric-label">Consensus Status</span>
+          <span class="metric-value status-text" id="m-status">IDLE</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Connected Blockchain Ledger & Live Event Logs -->
+    <section class="grid-bottom">
+      <div class="card blockchain-card">
+        <div class="section-header">
+          <h2>Educational Blockchain Ledger</h2>
+          <span class="muted">Blocks append only after majority Learn finality</span>
+        </div>
+        <div class="chain-track" id="chain-track">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+
+      <div class="card logs-card">
+        <div class="section-header">
+          <h2>Live Protocol Event Logs</h2>
+          <span class="muted" id="log-count">0 events</span>
+        </div>
+        <div class="logs-list" id="logs-list">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
